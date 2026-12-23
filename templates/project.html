@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ project.name }} - 版本管理</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+      margin: 0; padding: 24px; background: #f4f6f9; color: #333;
+    }
+    a.back { font-size: 13px; color: #1677ff; text-decoration: none; }
+    h1 { font-size: 22px; margin: 10px 0 2px; }
+    .sub { color: #888; font-size: 13px; margin-bottom: 20px; }
+    .card {
+      background: #fff; border-radius: 8px; padding: 20px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.08); margin-bottom: 20px;
+    }
+    .card h2 { font-size: 16px; margin: 0 0 16px; color: #1f2d3d; }
+    label { display: block; font-size: 13px; color: #555; margin-bottom: 4px; }
+    input[type=text], textarea, input[type=file] {
+      width: 100%; padding: 8px 10px; border: 1px solid #dcdfe6;
+      border-radius: 4px; font-size: 14px; margin-bottom: 12px;
+    }
+    textarea { resize: vertical; min-height: 70px; font-family: inherit; }
+    .kv { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    .kv .val {
+      flex: 1; min-width: 260px; background: #f7f8fa; border: 1px solid #e6e8eb;
+      border-radius: 4px; padding: 8px 10px; font-size: 13px;
+      font-family: Consolas, Monaco, monospace; word-break: break-all;
+    }
+    .kv .name { width: 110px; font-size: 13px; color: #555; }
+    button, .btn {
+      display: inline-block; padding: 7px 14px; border: none; border-radius: 4px;
+      background: #1677ff; color: #fff; font-size: 13px; cursor: pointer;
+      text-decoration: none; line-height: 1.4;
+    }
+    button:hover, .btn:hover { opacity: .9; }
+    button.danger { background: #e5484d; }
+    button.plain { background: #f0f2f5; color: #333; }
+    .check { display: flex; align-items: center; gap: 6px; margin-bottom: 14px; }
+    .check input { width: auto; margin: 0; }
+    .check label { margin: 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid #eef0f3; vertical-align: top; }
+    th { background: #fafbfc; color: #666; font-weight: 600; }
+    .empty { color: #999; padding: 20px 0; text-align: center; }
+    .tag { display: inline-block; padding: 1px 8px; border-radius: 10px;
+           font-size: 12px; background: #e8f3ff; color: #1677ff; }
+    .tag.gray { background: #f0f2f5; color: #999; }
+    .actions { display: flex; gap: 8px; }
+    code { background: #f2f3f5; padding: 1px 5px; border-radius: 3px; font-size: 12px; }
+    .notes { max-width: 220px; white-space: pre-wrap; word-break: break-word; color: #666; }
+    .hint { margin-top: 16px; border-top: 1px dashed #e6e8eb; padding-top: 14px; }
+    .hint-title { font-size: 13px; font-weight: 600; color: #555; margin: 0 0 8px; }
+    .hint p { font-size: 13px; color: #666; margin: 10px 0 4px; }
+    .hint pre {
+      background: #f7f8fa; border: 1px solid #e6e8eb; border-radius: 4px;
+      padding: 10px 12px; margin: 0; font-size: 12px; line-height: 1.6;
+      overflow-x: auto; color: #333; font-family: Consolas, Monaco, monospace;
+    }
+    table.params th, table.params td { padding: 6px 8px; font-size: 13px; }
+    details.hint > summary.hint-title {
+      margin: 0; cursor: pointer; user-select: none; list-style: none;
+      display: flex; align-items: center; gap: 6px;
+    }
+    details.hint > summary.hint-title::-webkit-details-marker { display: none; }
+    details.hint > summary.hint-title::before {
+      content: "▸"; color: #999; font-size: 12px; transition: transform .15s;
+    }
+    details.hint[open] > summary.hint-title::before { transform: rotate(90deg); }
+    .progress { margin: 4px 0 12px; }
+    .progress .bar { height: 8px; background: #eef0f3; border-radius: 4px; overflow: hidden; }
+    .progress .bar > span { display: block; height: 100%; width: 0; background: #1677ff; transition: width .2s; }
+    .progress .pct { font-size: 12px; color: #666; margin-top: 4px; }
+    .errbox {
+      display: none; margin: 4px 0 12px; padding: 8px 10px; font-size: 13px;
+      color: #b3261e; background: #fdecea; border: 1px solid #f7c8c4; border-radius: 4px;
+      white-space: pre-wrap; word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <a class="back" href="{{ url_for('index') }}">← 返回项目列表</a>
+  <h1>{{ project.name }}</h1>
+  <div class="sub">项目 key：<code>{{ project.key }}</code>　当前版本：<strong>{{ project.current or "（未设置）" }}</strong></div>
+
+  <div class="card">
+    <h2>接口地址</h2>
+    <div class="kv">
+      <span class="name">版本检测地址</span>
+      <span class="val" id="checkUrl">{{ check_url }}</span>
+      <button type="button" onclick="copyText('checkUrl', this)">复制</button>
+    </div>
+    <div class="kv">
+      <span class="name">下载基地址</span>
+      <span class="val" id="dlBase">{{ download_base }}</span>
+      <button type="button" onclick="copyText('dlBase', this)">复制</button>
+    </div>
+
+    <details class="hint">
+      <summary class="hint-title">接口说明（请求参数 · 返回格式 · 字段含义）</summary>
+      <p class="hint-title">请求参数（GET）</p>
+      <table class="params">
+        <thead>
+          <tr><th>参数</th><th>必填</th><th>类型</th><th>说明</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>project</code></td><td>是</td><td>字符串</td>
+            <td>项目 key，固定为 <code>{{ project.key }}</code></td>
+          </tr>
+          <tr>
+            <td><code>version</code></td><td>是</td><td>字符串</td>
+            <td>客户端当前版本号，由客户端传入自身版本（示例：<code>{{ project.current or "1.7.10" }}</code>）</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <p class="hint-title" style="margin-top:14px">返回格式（JSON，UTF-8）</p>
+      <p>① 有新版本（<code>latest = true</code>）</p>
+<pre>{
+  "latest": true,
+  "project": "{{ project.key }}",
+  "current_version": "{{ project.current or "1.7.10" }}",
+  "version": "1.7.11",
+  "notes": "本次更新的内容说明",
+  "filename": "whpweb-1.7.11.exe",
+  "download_url": "{{ download_base }}whpweb-1.7.11.exe",
+  "size": 123456789,
+  "sha256": "9f2c…（安装包 sha256）",
+  "uploaded_at": "2026-12-22 10:00:00"
+}</pre>
+      <p>② 无新版本（传入版本与当前版本一致）</p>
+<pre>{
+  "latest": false,
+  "project": "{{ project.key }}",
+  "current_version": "{{ project.current or "1.7.10" }}"
+}</pre>
+      <p>③ 项目不存在</p>
+<pre>{
+  "latest": false,
+  "message": "项目不存在"
+}</pre>
+      <p>字段说明：<code>latest</code> 是否有新版本；<code>current_version</code> 原样返回客户端传入的版本号；<code>version</code> 最新版本号；<code>notes</code> 更新说明；<code>download_url</code> 安装包下载地址；<code>size</code> 字节数；<code>sha256</code> 校验值；<code>uploaded_at</code> 上传时间。无更新或项目不存在时不含 <code>version</code> 等字段。</p>
+    </details>
+  </div>
+
+  <div class="card">
+    <h2>上传新版本</h2>
+    <form method="post" action="{{ url_for('admin_upload') }}" enctype="multipart/form-data" class="adminForm" id="uploadForm">
+      <input type="hidden" name="project" value="{{ project.key }}">
+      <label>版本号</label>
+      <input type="text" name="version" placeholder="例如：1.7.10" required>
+      <label>更新说明</label>
+      <textarea name="notes" placeholder="本次更新的内容说明"></textarea>
+      <label>安装包文件</label>
+      <input type="file" name="file" required>
+      <div class="check">
+        <input type="checkbox" name="set_current" id="setCurrent" value="1" checked>
+        <label for="setCurrent">上传后设为当前版本</label>
+      </div>
+      <label>管理令牌</label>
+      <input type="text" id="adminToken" placeholder="请输入管理令牌">
+      <input type="hidden" name="token" class="tokenField">
+      <div class="errbox" id="uploadError"></div>
+      <div class="progress" id="uploadProgress" style="display:none">
+        <div class="bar"><span id="uploadBar"></span></div>
+        <div class="pct" id="uploadPct">0%</div>
+      </div>
+      <button type="submit" id="uploadBtn">上传版本</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>版本列表</h2>
+    {% if project.versions %}
+    <table>
+      <thead>
+        <tr>
+          <th>版本号</th>
+          <th>更新说明</th>
+          <th>文件名</th>
+          <th>大小</th>
+          <th>上传时间</th>
+          <th>sha256</th>
+          <th>当前版本</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for v in project.versions %}
+        <tr>
+          <td><strong>{{ v.version }}</strong></td>
+          <td class="notes">{{ v.notes or "—" }}</td>
+          <td><a href="{{ build_download_url(project.key, v.filename) }}">{{ v.filename }}</a></td>
+          <td>{{ v.size | format_size }}</td>
+          <td>{{ v.uploaded_at }}</td>
+          <td><code>{{ v.sha256[:12] }}</code></td>
+          <td>
+            {% if v.version == project.current %}
+            <span class="tag">当前</span>
+            {% else %}
+            <span class="tag gray">—</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="actions">
+              {% if v.version != project.current %}
+              <form method="post" action="{{ url_for('admin_set_current') }}" class="adminForm">
+                <input type="hidden" name="project" value="{{ project.key }}">
+                <input type="hidden" name="version" value="{{ v.version }}">
+                <input type="hidden" name="token" class="tokenField">
+                <button type="submit" class="plain">设为当前版本</button>
+              </form>
+              {% endif %}
+              <form method="post" action="{{ url_for('admin_delete_version') }}" class="adminForm">
+                <input type="hidden" name="project" value="{{ project.key }}">
+                <input type="hidden" name="version" value="{{ v.version }}">
+                <input type="hidden" name="token" class="tokenField">
+                <button type="submit" class="danger"
+                        onclick="return confirm('确定删除版本 {{ v.version }} 及其安装包吗？')">删除</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty">暂无版本，请先上传安装包。</div>
+    {% endif %}
+  </div>
+
+  <script>
+    var tokenInput = document.getElementById('adminToken');
+    var saved = localStorage.getItem('whp_admin_token');
+    if (saved) { tokenInput.value = saved; }
+    tokenInput.addEventListener('input', function () {
+      localStorage.setItem('whp_admin_token', tokenInput.value);
+    });
+
+    // 提交任意管理表单前，把令牌填入其隐藏字段
+    var forms = document.querySelectorAll('.adminForm');
+    for (var i = 0; i < forms.length; i++) {
+      forms[i].addEventListener('submit', function () {
+        var field = this.querySelector('.tokenField');
+        if (field) { field.value = tokenInput.value; }
+      });
+    }
+
+    // 上传表单：用 XHR 上传以显示实时进度，并就地展示错误信息
+    var uploadForm = document.getElementById('uploadForm');
+    if (uploadForm) {
+      uploadForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+
+        var field = uploadForm.querySelector('.tokenField');
+        if (field) { field.value = tokenInput.value; }
+
+        var progress = document.getElementById('uploadProgress');
+        var bar = document.getElementById('uploadBar');
+        var pct = document.getElementById('uploadPct');
+        var errBox = document.getElementById('uploadError');
+        var btn = document.getElementById('uploadBtn');
+
+        progress.style.display = 'block';
+        errBox.style.display = 'none';
+        bar.style.width = '0%';
+        pct.textContent = '0%';
+        btn.disabled = true;
+
+        var xhr = new XMLHttpRequest();
+        xhr.upload.onprogress = function (ev) {
+          if (ev.lengthComputable) {
+            var p = Math.round(ev.loaded / ev.total * 100);
+            bar.style.width = p + '%';
+            pct.textContent = p + '%';
+          }
+        };
+        xhr.onload = function () {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            bar.style.width = '100%';
+            pct.textContent = '100%';
+            // 上传成功后服务端会重定向到项目页，跳转到重定向目标
+            location.href = xhr.responseURL || location.href;
+          } else {
+            btn.disabled = false;
+            progress.style.display = 'none';
+            errBox.textContent = extractError(xhr.responseText) || ('上传失败（HTTP ' + xhr.status + '）');
+            errBox.style.display = 'block';
+          }
+        };
+        xhr.onerror = function () {
+          btn.disabled = false;
+          progress.style.display = 'none';
+          errBox.textContent = '上传失败：网络错误，请检查网络后重试。';
+          errBox.style.display = 'block';
+        };
+        xhr.open('POST', uploadForm.action, true);
+        xhr.send(new FormData(uploadForm));
+      });
+    }
+
+    // 从服务端返回的错误页 HTML 中取出提示文字
+    function extractError(html) {
+      try {
+        var doc = new DOMParser().parseFromString(html || '', 'text/html');
+        var ps = doc.querySelectorAll('p');
+        for (var i = 0; i < ps.length; i++) {
+          var text = ps[i].textContent.trim();
+          if (text && !ps[i].querySelector('a')) { return text; }
+        }
+      } catch (e) {}
+      return '';
+    }
+
+    function copyText(id, btn) {
+      var text = document.getElementById(id).textContent.trim();
+      var done = function () {
+        var old = btn.textContent;
+        btn.textContent = '已复制';
+        setTimeout(function () { btn.textContent = old; }, 1500);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { fallback(text, done); });
+      } else {
+        fallback(text, done);
+      }
+    }
+    function fallback(text, done) {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) { alert('复制失败，请手动复制'); }
+      document.body.removeChild(ta);
+    }
+  </script>
+</body>
+</html>
